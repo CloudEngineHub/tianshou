@@ -5,6 +5,14 @@
 
 **Fixes:**
 * `algorithm`:
+  * On-policy and off-policy wrappers, including ICM, now step each layer's learning-rate
+    schedulers once per `update()`, even with nested wrappers.
+    If you used the workaround in [#1304](https://github.com/thu-ml/tianshou/issues/1304),
+    remove `algorithm.lr_schedulers.extend(algorithm.wrapped_algorithm.lr_schedulers)`
+    when upgrading. Keeping this line advances the wrapped algorithm's schedulers twice per update.
+  * `BDQN` now uses the configured `gamma` and averages branch values even for a single sample.
+    Truncated and unfinished transitions bootstrap when the next observation is available.
+    With `ignore_obs_next=True`, transitions without a successor use only the immediate reward.
   * `C51` and `RainbowDQN`: Evaluate categorical probabilities and greedy actions at the
     n-step successor used by the Bellman target, including shortened episode and replay-buffer boundaries.
   * Fix continuous `CQL` to sample uniformly in the critic's action space and pool all
@@ -14,6 +22,10 @@
   * Fix `DiscreteBCQ` training with `target_update_freq=0`. An unspecified interval uses
     the policy's interval, or 8000 gradient steps if both are unspecified.
 * `utils.MovAvg`: Exclude NaNs as well as infinities from moving-average statistics for Python, NumPy and PyTorch inputs.
+* `RunningMeanStd` now squares the initial `std` to obtain the variance.
+  If you previously passed a variance `v`, use `std=np.sqrt(v)`.
+  The first `update()` replaces the initial estimates. Objects saved after an update
+  already contain a variance and can be restored directly.
 * `RunningMeanStd.norm()` now clips normalized values to zero when `clip_max=0`.
   If you used `0` to disable clipping, set `clip_max=None` in your configuration and saved `obs_rms` objects.
 * `algorithm.multiagent`:
@@ -23,6 +35,8 @@
 * Clear stale sampling priorities when resetting `PrioritizedReplayBuffer` and `PrioritizedVectorReplayBuffer`.
 * `data.collector`:
   * Fix `EpisodeRolloutHookMerged` rejecting non-overlapping hook output keys as duplicates.
+* `ShmemVectorEnv` and `SubprocVectorEnv(share_memory=True)` now preserve earlier observations
+  across steps and resets, including nested arrays and arrays of different shapes across workers (#1281).
 
 **Documentation:**
 * Clarify how TD3 and TD3+BC use `policy_noise` and `noise_clip` for target policy smoothing
