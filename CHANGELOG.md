@@ -34,12 +34,21 @@
     algorithm instance, its schedulers advance once per `update()`.
   * Allow `MultiAgentPolicy` inference with unmasked observations when `obs_next` is absent.
 * `data.batch`:
+  * `Batch.stack` and `stack_` keep empty rows aligned with observations (#1089).
+    Populated values determine each field's shape and dtype. Gaps in numeric and tensor
+    columns use zero. Other gaps use `None`. A padded zero is indistinguishable from a
+    real zero. Tensors stacked alongside an explicit `None` retain their gradients through
+    shallow copies and subsequent stacks. `stack_` writes back after all fields succeed.
   * Allow `Batch.cat` and `Batch.cat_` to concatenate non-leaf PyTorch tensors while preserving gradients.
 * Clear stale sampling priorities when resetting `PrioritizedReplayBuffer` and `PrioritizedVectorReplayBuffer`.
 * `data.collector`:
   * Fix `EpisodeRolloutHookMerged` rejecting non-overlapping hook output keys as duplicates.
 * `ShmemVectorEnv` and `SubprocVectorEnv(share_memory=True)` now preserve earlier observations
   across steps and resets, including nested arrays and arrays of different shapes across workers (#1281).
+* Atari and VizDoom examples now preserve the observation channel when `frames_stack=1`,
+  fixing training and replay buffer export (#1006).
+* Atari image wrappers retain concrete observation dtypes on NumPy 2.5 and return
+  scaled frames as `float32`, matching their observation space.
 
 **Documentation:**
 * Clarify how TD3 and TD3+BC use `policy_noise` and `noise_clip` for target policy smoothing
