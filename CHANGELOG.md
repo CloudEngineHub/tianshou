@@ -2,6 +2,10 @@
 
 ## Algorithms and training
 
+* `C51Policy`, and thus `RainbowDQN`, now uses the noise of `NoisyLinear` layers when collecting
+  training data. The collector computes actions in eval mode, in which these layers only use their
+  mean weights, so noisy networks never explored: with `eps_training=0`, training data was collected
+  by the greedy policy of the mean network. Test collection still uses the mean weights.
 * `DiscreteCRR` now weights each sampled action's log probability by its own advantage
   coefficient in `binary` and `exp` modes. Previously, every action received the batch's
   mean weight, so even actions with negative advantage affected the binary policy update.
@@ -16,6 +20,11 @@
   computes the learning rate as a Python float rather than a NumPy scalar, so checkpoints of
   runs with linear decay load with `torch.load(..., weights_only=True)`, the default since
   PyTorch 2.6.
+* `Algorithm.load_state_dict()` now restores nested optimizers and learning rate schedules in
+  wrappers and multi-agent algorithms. Previously, strict loading failed on their keys and
+  non-strict loading silently skipped them. A missing optimizer is reported as a missing key,
+  and its scheduler is left untouched. Older checkpoints can still omit scheduler state.
+  Loading leaves the checkpoint keys intact so the same dictionary can be reused.
 * `BDQN` now sets the prioritized replay priority of a transition to the sum of its absolute
   per-branch TD errors, as in eq. 8 of the BDQ paper (arXiv:1711.08946). It used to take the
   absolute value of the signed sum, so errors of opposite sign in different branches cancelled:
@@ -44,6 +53,12 @@
   episode ended, and no longer change the hidden state returned by the policy.
 * `Collector` now reports the full episode length even if the replay buffer wraps or is cleared
   between on-policy updates.
+* `AsyncCollector` no longer raises an `IndexError` on the first step of random collection or
+  with a stateless policy such as `DiscreteQLearningPolicy` with an MLP. Policy and hidden-state
+  fields can first appear on later steps, even when only one environment is ready. Action
+  storage uses the first batch's shape and dtype, preserving vector actions and large integer IDs.
+  Calling `reset_env()` directly now waits for all pending steps and clears each environment's
+  hidden state.
 * `QRDQN`, `IQN`, `FQF` and `DiscreteCQL` skip bootstrapping when no next action is legal.
   This also prevents NaN returns when all terminal quantiles are `-inf`.
   `IQN` and `FQF` now prefer legal actions even when their scores tie the mask's fill value.
@@ -98,6 +113,8 @@
 * `Perturbation` now perturbs each candidate action with its own output when the
   preprocess network returns a plain tensor (such as `MLP`). It used to take the first
   row and apply that one perturbation to every candidate.
+* `CQL` now tunes its Lagrange multiplier when constructed with a policy already on the GPU
+  (`with_lagrange=True`, the default). Previously `cql_alpha` stayed at 1.0.
 * `BCQ`, `CQL` and `DiscreteCRR` now bootstrap critic targets through truncated transitions
   and stop only at `terminated`, like the n-step targets of the online algorithms. They used
   `done` and treated time limits as terminal states, e.g. at every episode end of Pendulum
