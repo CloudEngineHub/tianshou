@@ -49,6 +49,9 @@
 * `ContinuousActorProbabilistic` now passes on the hidden state of its preprocess network,
   like `ContinuousActorDeterministic`. A recurrent preprocess network such as `Recurrent`
   used to start from a zero state at every collection step.
+* `Collector.collect(n_episode=...)` skips a redundant reset of finished workers.
+  Seeded trajectories and training results can change, even when only evaluation
+  uses `n_episode`.
 * `Collector` and `AsyncCollector` now reset the hidden state of exactly the environments whose
   episode ended, and no longer change the hidden state returned by the policy.
 * `Collector` now reports the full episode length even if the replay buffer wraps or is cleared
@@ -126,11 +129,21 @@
   the newest unfinished transition, use only the reward. Next-state values that are not
   bootstrapped are zeroed rather than multiplied by zero, so a non-finite value such as
   `-inf` no longer turns the target into NaN.
+* With `calibrated=True` (the default), `CQL` now uses each transition's own Monte Carlo
+  return after a circular overwrite. Partially filled vector buffers no longer raise
+  `IndexError` during training. You can also recalibrate a replay for a second run.
+
+  If you saved a partially filled replay after calibrating it with an older version,
+  discard the cached returns once before training. Load the original, unprocessed
+  replay or run `buffer._meta.pop("calibration_returns", None)` on the loaded copy.
 * `Algorithm.value_mask` negates `terminated` logically instead of bitwise. Numeric 0/1
   flags, e.g. `uint8` or `float32` HDF5 datasets loaded with `ReplayBuffer.from_data`,
   used to give integer masks such as 254 for terminal transitions or raise `TypeError`.
 * `SACPolicy` clips noisy actions to `[-1, 1]` before scaling them to the environment's
   bounds, avoiding an assertion in `map_action`. `action_scaling=False` leaves them unchanged.
+* `OUNoise` continues the process between calls when `size` is a list such as `[3]` and
+  the shape is unchanged. It used to compare the stored shape, a tuple, with the list, so
+  the process restarted from zero on every call.
 
 ## Documentation
 
