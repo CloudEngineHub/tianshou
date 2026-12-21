@@ -78,6 +78,8 @@
   fields. Update handlers that caught `AttributeError` or `AssertionError` for these errors.
   Pass both `terminated` and `truncated`. The buffer derives `done` from them
   ([#1219](https://github.com/thu-ml/tianshou/issues/1219)).
+* `ReplayBuffer.add` now raises `ValueError` for invalid `buffer_ids` such as `[1]` or `[0, 0]`.
+  These calls used to write to buffer 0. `None` (the default) and `[0]` still work.
 * `PSRL` keeps the reward prior for state-action pairs without observed rewards, and the
   posterior mean of the other pairs depends only on their observed rewards, as its
   docstring says. Before, untried pairs' reward standard deviation dropped from 1 to
@@ -144,6 +146,15 @@
 * `OUNoise` continues the process between calls when `size` is a list such as `[3]` and
   the shape is unchanged. It used to compare the stored shape, a tuple, with the list, so
   the process restarted from zero on every call.
+* Adding two `Batch` objects with `+` or `+=` now matches fields by name at each level.
+  Different key orders used to silently mix up values. Unmatched names raise `ValueError`.
+  At a matching key, `Batch()` on the left stays empty. Adding a number is unchanged.
+* `LRSchedulerFactoryLinear` now keeps the learning rate at zero once the scheduler has been
+  stepped more often than its parameters imply. Off-policy trainers step it once per gradient
+  step, so with more than one gradient step per collection step the rate used to turn negative
+  and make the optimizer ascend the loss. If you're resuming the same linear schedule from an
+  older checkpoint, check its optimizer's parameter groups after loading. Set any negative
+  learning rate to zero before the first update.
 
 ## Documentation
 
