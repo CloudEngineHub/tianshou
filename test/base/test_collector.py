@@ -21,6 +21,7 @@ from tianshou.data import (
     CollectStats,
     PrioritizedReplayBuffer,
     ReplayBuffer,
+    ReplayBufferManager,
     VectorReplayBuffer,
 )
 from tianshou.data.batch import BatchProtocol
@@ -120,6 +121,18 @@ def test_collector_resets_only_envs_that_continue_before_final_reset(
     assert np.array_equal(obs[2], obs[0])
     assert collector.collect(n_step=3).n_collected_episodes == 0
     collector.close()
+
+
+@pytest.mark.parametrize(("n_step", "n_episode"), [(100, 1), (10, 0), (0, 10)])
+def test_collector_rejects_n_step_and_n_episode_together(
+    collector_with_single_env: Collector[CollectStats],
+    n_step: int,
+    n_episode: int,
+) -> None:
+    collector = collector_with_single_env
+    with pytest.raises(ValueError, match="Only one of n_step and n_episode"):
+        collector.collect(n_step=n_step, n_episode=n_episode)
+    assert len(collector.buffer) == 0
 
 
 def test_collector_retry_after_buffer_error(
@@ -1092,6 +1105,41 @@ def test_collector_episode_hook_with_wrapped_buffer() -> None:
     assert stats.lens.tolist() == [8]
     assert stats.lens_stat is not None
     assert stats.lens_stat.mean == 8
+
+
+def test_mc_returns_when_episode_fills_subbuffer_after_wrap() -> None:
+    sizes = (2, 3)
+    env = DummyVectorEnv([partial(MoveToRightEnv, size=n) for n in sizes])
+    buffer = ReplayBufferManager([ReplayBuffer(n) for n in sizes])
+    collector = Collector[CollectStats](
+        MaxActionPolicy(),
+        env,
+        buffer,
+        on_episode_done_hook=EpisodeRolloutHookMCReturn(gamma=0.5),
+    )
+    collector.reset(gym_reset_kwargs={"options": {"state": 1}})
+    stats = collector.collect(n_episode=4)
+
+    np.testing.assert_array_equal(stats.lens, [1, 2, 2, 3])
+    np.testing.assert_array_equal(
+        buffer[:].get(EpisodeRolloutHookMCReturn.MC_RETURN_TO_GO_KEY),
+        [0.5, 1.0, 0.25, 0.5, 1.0],
+    )
+    collector.close()
+
+
+def test_cached_episode_recovery_only_for_intact_laps() -> None:
+    episodes: list[list[float]] = []
+    collector = Collector[CollectStats](
+        MaxActionPolicy(),
+        DummyVectorEnv([partial(MoveToRightEnv, size=n) for n in (3, 2)]),
+        CachedReplayBuffer(ReplayBuffer(3), 2, 3),
+        on_episode_done_hook=lambda episode_batch: episodes.append(episode_batch.rew.tolist()),
+    )
+    collector.collect(n_episode=5, reset_before_collect=True)
+    # Worker 0's first lap survives. Worker 1 overwrites part of its second lap.
+    assert episodes == [[0, 1], [0, 0, 1], [0, 1], [], [0, 1]]
+    collector.close()
 
 
 class HiddenStateCounterPolicy(Policy):
